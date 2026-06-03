@@ -15,7 +15,11 @@ let selectedTheme = localStorage.getItem("themePreference") || "classic";
 let compactMenuEnabled = localStorage.getItem("compactMenu") === "true";
 let orderAlertsEnabled = localStorage.getItem("orderAlerts") !== "false";
 let checkoutMemoryEnabled = localStorage.getItem("checkoutMemory") === "true";
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = window.API_BASE_URL || (
+  ["localhost", "127.0.0.1", ""].includes(window.location.hostname)
+    ? "http://127.0.0.1:8000"
+    : window.location.origin
+);
 let openOverlayCount = 0;
 
 if (!checkoutMemoryEnabled) {
@@ -689,7 +693,7 @@ async function sendAiAssistantMessage() {
   }
 }
 
-function submitFeedback() {
+async function submitFeedback() {
   const ratingInput = document.getElementById("feedbackRating");
   const typeInput = document.getElementById("feedbackType");
   const messageInput = document.getElementById("feedbackMessage");
@@ -705,18 +709,33 @@ function submitFeedback() {
 
   const session = getCustomerSession();
   const loggedInUser = session?.user || {};
-  const feedbackList = readStoredJson("feedbacks", []);
-
-  feedbackList.push({
+  const payload = {
     rating,
     feedbackType,
     message,
     name: loggedInUser.name || "Guest",
     phone: loggedInUser.phone || "",
     createdAt: new Date().toISOString()
-  });
+  };
 
-  localStorage.setItem("feedbacks", JSON.stringify(feedbackList));
+  try {
+    const response = await fetch(`${API_BASE_URL}/feedbacks`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.detail || "Failed to save feedback");
+    }
+  } catch (error) {
+    console.error(error);
+    showFeedbackToast("Backend connection failed for feedback.", "error");
+    return;
+  }
 
   if (ratingInput) ratingInput.value = "";
   if (typeInput) typeInput.value = "Food";
@@ -746,7 +765,7 @@ async function submitBooking() {
   };
 
   try {
-    const response = await fetch("http://127.0.0.1:8000/bookings", {
+    const response = await fetch(`${API_BASE_URL}/bookings`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"

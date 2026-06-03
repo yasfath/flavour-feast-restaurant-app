@@ -2609,7 +2609,8 @@ textarea {
     padding: 0;
   }
 
-  .no-print {
+  .no-print,
+  .success-modal-overlay {
     display: none !important;
   }
 
@@ -2704,6 +2705,10 @@ textarea {
   padding: 20px;
 }
 
+.success-modal-overlay.show {
+  display: flex;
+}
+
 .success-modal-box {
   width: 100%;
   max-width: 420px;
@@ -2720,13 +2725,21 @@ textarea {
   height: 90px;
   margin: 0 auto 18px;
   border-radius: 50%;
-  border: 4px solid var(--accent, #2f6f5e);
+  border: 4px solid #14a44d;
+  background: #e9f9ef;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 42px;
+  font-size: 0;
   font-weight: 800;
-  color: var(--accent, #2f6f5e);
+  color: #14a44d;
+  box-shadow: 0 12px 28px rgba(20, 164, 77, 0.22);
+}
+
+.success-checkmark::before {
+  content: "\2713";
+  font-size: 46px;
+  line-height: 1;
 }
 
 .success-modal-box h2 {

@@ -63,3 +63,14 @@ class MenuAssistantRequest(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: str
+
+class FeedbackCreate(BaseModel):
+    rating: int
+    feedbackType: str
+    message: str
+    name: Optional[str] = "Guest"
+    phone: Optional[str] = ""
+    createdAt: Optional[str] = ""
+
+class AdminRecordCreate(BaseModel):
+    values: List[str]

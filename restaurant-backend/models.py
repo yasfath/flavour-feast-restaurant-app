@@ -27,6 +27,7 @@ class Order(Base):
     sgst = Column(Float)
     delivery = Column(Float)
     grand_total = Column(Float)
+    status = Column(String(50), nullable=True)
 
     items = relationship("OrderItem", back_populates="order", cascade="all, delete")
 
@@ -53,3 +54,25 @@ class Booking(Base):
     booking_date = Column(String(20))
     booking_time = Column(String(20))
     guests = Column(Integer)
+
+
+class Feedback(Base):
+    __tablename__ = "feedbacks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    rating = Column(Integer)
+    feedback_type = Column(String(100))
+    message = Column(Text)
+    name = Column(String(100))
+    phone = Column(String(20))
+    created_at = Column(String(40))
+
+
+class AdminRecord(Base):
+    __tablename__ = "admin_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    record_type = Column(String(50), index=True)
+    field_one = Column(String(200))
+    field_two = Column(String(200))
+    field_three = Column(String(200))

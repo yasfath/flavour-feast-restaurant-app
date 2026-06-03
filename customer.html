@@ -127,7 +127,7 @@
             <label class="form-label fw-semibold">Coupon Code</label>
             <div class="d-flex gap-2">
               <input type="text" id="couponCode" class="form-control" placeholder="Enter coupon code">
-              <button class="btn btn-warning fw-semibold" onclick="applyCoupon()">Apply</button>
+              <button type="button" class="btn btn-warning fw-semibold" onclick="applyCoupon()">Apply</button>
             </div>
             <small id="couponMessage" class="text-muted d-block mt-2">
               Use SAVE10 for 10% discount above ₹500.
@@ -199,11 +199,11 @@
       </div>
 
       <div class="bottom-actions">
-        <button class="btn btn-outline-dark px-4 py-2" onclick="goBack()">Back to Menu</button>
+        <button type="button" class="btn btn-outline-dark px-4 py-2" onclick="goBack()">Back to Menu</button>
 
         <div class="action-group">
-          <button class="btn btn-success px-4 py-2" onclick="placeOrder()">Place Order</button>
-          <button class="btn btn-primary px-4 py-2" onclick="printBill()">Print Bill</button>
+          <button type="button" id="placeOrderButton" class="btn btn-success px-4 py-2" onclick="placeOrder(event)">Place Order</button>
+          <button type="button" class="btn btn-primary px-4 py-2" onclick="printBill(event)">Print Bill</button>
         </div>
       </div>
     </section>
@@ -310,13 +310,13 @@
       <p class="success-subtext">You can now continue to print your bill.</p>
 
       <div class="success-actions">
-        <button class="btn btn-primary px-4 py-2" onclick="trackPlacedOrder()">
+        <button type="button" class="btn btn-primary px-4 py-2" onclick="trackPlacedOrder(event)">
           Live Location
         </button>
-        <button class="btn btn-success px-4 py-2" onclick="printBillAfterSuccess()">
+        <button type="button" class="btn btn-success px-4 py-2" onclick="printBillAfterSuccess(event)">
           Print Bill
         </button>
-        <button class="btn btn-outline-dark px-4 py-2" onclick="goBackToMenuAfterOrder()">
+        <button type="button" class="btn btn-outline-dark px-4 py-2" onclick="goBackToMenuAfterOrder(event)">
           Back to Menu
         </button>
       </div>
@@ -338,6 +338,11 @@
     const loggedInUser = readStoredJson("loggedInUser", {});
     const savedCustomer = readStoredJson("customerDetails", {});
     const selectedOrderMode = localStorage.getItem("orderMode") || "Delivery";
+    const API_BASE_URL = window.API_BASE_URL || (
+      ["localhost", "127.0.0.1", ""].includes(window.location.hostname)
+        ? "http://127.0.0.1:8000"
+        : window.location.origin
+    );
 
     const summaryTableBody = document.getElementById("summaryTableBody");
     const subtotalEl = document.getElementById("subtotal");
@@ -367,7 +372,27 @@
     let discount = 0;
     let orderPlaced = false;
 
-    if (cart.length === 0) {
+    function showOrderSuccessModal() {
+      const modal = document.getElementById("orderSuccessModal");
+      if (modal) {
+        modal.classList.add("show");
+        modal.style.display = "flex";
+      }
+    }
+
+    function hideOrderSuccessModal() {
+      const modal = document.getElementById("orderSuccessModal");
+      if (modal) {
+        modal.classList.remove("show");
+        modal.style.display = "none";
+      }
+    }
+
+    function keepOrderSuccessModalVisible() {
+      if (orderPlaced) showOrderSuccessModal();
+    }
+
+    if (cart.length === 0 && localStorage.getItem("orderSuccessVisible") !== "true") {
       window.location.href = "index.html";
     }
 
@@ -378,6 +403,16 @@
     document.getElementById("orderType").value = savedCustomer.orderType || selectedOrderMode;
     document.getElementById("specialInstructions").value = savedCustomer.specialInstructions || "";
     document.getElementById("couponCode").value = savedCustomer.couponCode || "";
+
+    if (localStorage.getItem("orderSuccessVisible") === "true") {
+      orderPlaced = true;
+      const placeOrderButton = document.getElementById("placeOrderButton");
+      if (placeOrderButton) {
+        placeOrderButton.disabled = true;
+        placeOrderButton.textContent = "Order Placed";
+      }
+      showOrderSuccessModal();
+    }
 
     const now = new Date();
     const invoiceId = Math.floor(1000 + Math.random() * 9000);
@@ -497,7 +532,9 @@
       return customerDetails;
     }
 
-    async function placeOrder() {
+    async function placeOrder(event) {
+      event?.preventDefault();
+
       const customer = saveCustomerDetails();
       if (!customer) return;
 
@@ -519,7 +556,7 @@
       };
 
       try {
-        const response = await fetch("http://127.0.0.1:8000/orders", {
+        const response = await fetch(`${API_BASE_URL}/orders`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json"
@@ -534,17 +571,23 @@
         }
 
         orderPlaced = true;
+        localStorage.setItem("orderSuccessVisible", "true");
         localStorage.setItem("lastOrderId", result.order_id);
-        localStorage.removeItem("cart");
-        localStorage.removeItem("customerDetails");
-        document.getElementById("orderSuccessModal").style.display = "flex";
+        const placeOrderButton = document.getElementById("placeOrderButton");
+        if (placeOrderButton) {
+          placeOrderButton.disabled = true;
+          placeOrderButton.textContent = "Order Placed";
+        }
+        showOrderSuccessModal();
       } catch (error) {
         console.error(error);
         alert("Backend connection failed.");
       }
     }
 
-    function printBill() {
+    function printBill(event) {
+      event?.preventDefault();
+
       if (!orderPlaced) {
         alert("Please place order first!");
         return;
@@ -556,22 +599,28 @@
       window.print();
     }
 
-    function printBillAfterSuccess() {
-      document.getElementById("orderSuccessModal").style.display = "none";
+    function printBillAfterSuccess(event) {
+      event?.preventDefault();
       printBill();
+      keepOrderSuccessModalVisible();
     }
 
-    function trackPlacedOrder() {
+    function trackPlacedOrder(event) {
+      event?.preventDefault();
       const orderId = localStorage.getItem("lastOrderId");
       window.location.href = orderId ? `tracking.html?order=${orderId}` : "tracking.html";
     }
 
-    function goBackToMenuAfterOrder() {
-      document.getElementById("orderSuccessModal").style.display = "none";
+    function goBackToMenuAfterOrder(event) {
+      event?.preventDefault();
+      hideOrderSuccessModal();
       localStorage.removeItem("cart");
       localStorage.removeItem("customerDetails");
+      localStorage.removeItem("orderSuccessVisible");
       window.location.href = "index.html";
     }
+
+    window.addEventListener("afterprint", keepOrderSuccessModalVisible);
 
     renderTables();
 

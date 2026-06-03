@@ -4,10 +4,14 @@ import os
 import random
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
+from sqlalchemy import inspect, text
 from openai import OpenAI, OpenAIError
 
 import models
@@ -15,7 +19,20 @@ import schemas
 import crud
 from database import engine, SessionLocal, Base
 
+BACKEND_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BACKEND_DIR.parent
+
 Base.metadata.create_all(bind=engine)
+
+def ensure_schema():
+    inspector = inspect(engine)
+    if "orders" in inspector.get_table_names():
+        order_columns = {column["name"] for column in inspector.get_columns("orders")}
+        if "status" not in order_columns:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE orders ADD COLUMN status VARCHAR(50)"))
+
+ensure_schema()
 
 app = FastAPI()
 
@@ -30,7 +47,6 @@ app.add_middleware(
 OTP_EXPIRY_MINUTES = 5
 otp_store = {}
 openai_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
-order_status_overrides = {}
 ORDER_STATUS_FLOW = {
     "delivery": ["Preparing", "Packed", "Out for Delivery", "Delivered"],
     "pickup": ["Preparing", "Ready for Pickup", "Picked Up"],
@@ -139,6 +155,10 @@ def get_db():
 
 @app.get("/")
 def home():
+    return FileResponse(FRONTEND_DIR / "index.html")
+
+@app.get("/api/health")
+def health():
     return {"message": "Flavour Feast backend is running"}
 
 @app.post("/otp/signup/send")
@@ -241,8 +261,6 @@ def status_flow_for(order_type: str):
 
 def order_status_for(order_id: int, order_type: str = "Delivery"):
     statuses = status_flow_for(order_type)
-    if order_id in order_status_overrides:
-        return order_status_overrides[order_id]
     return statuses[min((order_id - 1) % len(statuses), len(statuses) - 1)]
 
 def serialize_order(order: models.Order):
@@ -261,7 +279,7 @@ def serialize_order(order: models.Order):
         "sgst": order.sgst,
         "delivery": order.delivery,
         "grand_total": order.grand_total,
-        "status": order_status_for(order.id, order.order_type),
+        "status": order.status or order_status_for(order.id, order.order_type),
         "status_flow": status_flow_for(order.order_type),
         "items": [
             {
@@ -295,7 +313,9 @@ def update_order_status(order_id: int, request: schemas.OrderStatusUpdate, db: S
     if request.status not in allowed_statuses:
         raise HTTPException(status_code=400, detail="Invalid status for this order type")
 
-    order_status_overrides[order_id] = request.status
+    order.status = request.status
+    db.commit()
+    db.refresh(order)
     return serialize_order(order)
 
 @app.post("/bookings")
@@ -319,6 +339,54 @@ def list_bookings(db: Session = Depends(get_db)):
         }
         for booking in crud.get_bookings(db)
     ]
+
+@app.post("/feedbacks")
+def create_feedback(feedback: schemas.FeedbackCreate, db: Session = Depends(get_db)):
+    saved_feedback = crud.create_feedback(db, feedback)
+    return {
+        "message": "Feedback saved successfully",
+        "feedback_id": saved_feedback.id
+    }
+
+@app.get("/feedbacks")
+def list_feedbacks(db: Session = Depends(get_db)):
+    return [
+        {
+            "id": feedback.id,
+            "rating": feedback.rating,
+            "feedbackType": feedback.feedback_type,
+            "message": feedback.message,
+            "name": feedback.name,
+            "phone": feedback.phone,
+            "createdAt": feedback.created_at
+        }
+        for feedback in crud.get_feedbacks(db)
+    ]
+
+def serialize_admin_record(record: models.AdminRecord):
+    return {
+        "id": record.id,
+        "values": [record.field_one, record.field_two, record.field_three]
+    }
+
+@app.get("/admin-records/{record_type}")
+def list_admin_records(record_type: str, db: Session = Depends(get_db)):
+    return [
+        serialize_admin_record(record)
+        for record in crud.get_admin_records(db, record_type)
+    ]
+
+@app.post("/admin-records/{record_type}")
+def create_admin_record(record_type: str, record: schemas.AdminRecordCreate, db: Session = Depends(get_db)):
+    saved_record = crud.create_admin_record(db, record_type, record)
+    return serialize_admin_record(saved_record)
+
+@app.delete("/admin-records/{record_type}/{record_id}")
+def delete_admin_record(record_type: str, record_id: int, db: Session = Depends(get_db)):
+    deleted = crud.delete_admin_record(db, record_type, record_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Record not found")
+    return {"message": "Record deleted successfully"}
 
 @app.post("/ai/menu-assistant")
 def menu_assistant(request: schemas.MenuAssistantRequest):
@@ -362,3 +430,5 @@ def menu_assistant(request: schemas.MenuAssistantRequest):
         raise HTTPException(status_code=502, detail=f"OpenAI request failed: {exc}")
 
     return {"reply": response.output_text, "mode": "openai"}
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

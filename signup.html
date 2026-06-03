@@ -82,7 +82,11 @@
   </main>
 
   <script>
-    const API_BASE_URL = "http://127.0.0.1:8000";
+    const API_BASE_URL = window.API_BASE_URL || (
+      ["localhost", "127.0.0.1", ""].includes(window.location.hostname)
+        ? "http://127.0.0.1:8000"
+        : window.location.origin
+    );
 
     document.getElementById("signupPhone").addEventListener("input", function () {
       this.value = this.value.replace(/\D/g, "").slice(0, 10);

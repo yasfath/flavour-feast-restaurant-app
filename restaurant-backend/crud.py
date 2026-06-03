@@ -66,6 +66,56 @@ def create_booking(db: Session, booking: schemas.BookingCreate):
     db.refresh(db_booking)
     return db_booking
 
+def create_feedback(db: Session, feedback: schemas.FeedbackCreate):
+    db_feedback = models.Feedback(
+        rating=feedback.rating,
+        feedback_type=feedback.feedbackType,
+        message=feedback.message,
+        name=feedback.name or "Guest",
+        phone=feedback.phone or "",
+        created_at=feedback.createdAt or ""
+    )
+    db.add(db_feedback)
+    db.commit()
+    db.refresh(db_feedback)
+    return db_feedback
+
+def get_feedbacks(db: Session):
+    return db.query(models.Feedback).order_by(models.Feedback.id.desc()).all()
+
+def create_admin_record(db: Session, record_type: str, record: schemas.AdminRecordCreate):
+    values = (record.values + ["", "", ""])[:3]
+    db_record = models.AdminRecord(
+        record_type=record_type,
+        field_one=values[0],
+        field_two=values[1],
+        field_three=values[2]
+    )
+    db.add(db_record)
+    db.commit()
+    db.refresh(db_record)
+    return db_record
+
+def get_admin_records(db: Session, record_type: str):
+    return (
+        db.query(models.AdminRecord)
+        .filter(models.AdminRecord.record_type == record_type)
+        .order_by(models.AdminRecord.id.desc())
+        .all()
+    )
+
+def delete_admin_record(db: Session, record_type: str, record_id: int):
+    record = (
+        db.query(models.AdminRecord)
+        .filter(models.AdminRecord.record_type == record_type, models.AdminRecord.id == record_id)
+        .first()
+    )
+    if not record:
+        return False
+    db.delete(record)
+    db.commit()
+    return True
+
 def get_orders(db: Session):
     return db.query(models.Order).order_by(models.Order.id.desc()).all()
 
